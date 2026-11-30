@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modules · Wegaria</title><meta name="description" content="Applications that run inside Wegaria as modules, sharing its sign-in, rights and look, and what it takes to write one.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/style.css"></head>
+<body><header class="top"><div class="wrap">
+<a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="28" height="28"><span>Wegaria</span></a>
+<nav aria-label="Main"><a href="getting-started.html" aria-current="page">Guide</a></nav></div></header><div class="wrap doc"><aside class="side"><nav aria-label="Guide"><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="appearance.html">Appearance</a></li><li><a href="applications.html">Applications</a></li><li><a href="modules.html" aria-current="page">Modules</a></li><li><a href="status.html">Status and notices</a></li><li><a href="news.html">News</a></li><li><a href="service.html">Service area</a></li><li><a href="authentication.html">Authentication and access</a></li><li><a href="feedback.html">Feedback widget</a></li><li><a href="deployment.html">Deployment</a></li><li><a href="architecture.html">Architecture</a></li></ul></nav></aside>
+<main><article><h1 id="modules">Modules</h1>
+<p>A module is a separate application that runs <strong>inside Wegaria's process</strong> and feels like part of it: it is reached from the Schnellauswahl, its pages come in Wegaria's own head, it uses Wegaria's sign-in and rights, and it keeps its data in a directory of its own. Two exist, both separate projects: <strong>Menuplan</strong> (a canteen menu with weekly ordering) and <strong>Schichtplan</strong> (a shift planner). Each has a README that says what it does and what its settings mean.</p>
+<p>A module is code that <strong>you install</strong>, with the trust you give Wegaria itself. There is no sandbox: a module can do anything Wegaria can. Only list code you have read or that you trust. For applications that should stay separate, a tile that links to them is still the way.</p>
+<h2 id="installing-a-module">Installing a module</h2>
+<p>A module is installed as a <strong>directory</strong>: its build (<code>dist/module.js</code> and the files next to it) and its production dependencies (<code>node_modules</code>). Wegaria's container image does not contain any module, so the directory is mounted into the container. The steps, for the Compose setup of <a href="deployment.html">Deployment</a>:</p>
+<p><strong>1. Get the module</strong> into a folder next to your Compose file, one folder per module: <code>git clone</code> its repository, or unpack a release, as <code>modules/menuplan/</code>.</p>
+<p><strong>2. Build it</strong> with the same base image as Wegaria, so that nothing on your machine matters:</p>
+<pre><code class="language-sh">docker run --rm -u &quot;$(id -u):$(id -g)&quot; -e HOME=/tmp -v &quot;$PWD/modules/menuplan&quot;:/m -w /m node:22-bookworm-slim \
+  sh -c &quot;npm ci --ignore-scripts &amp;&amp; npm run build &amp;&amp; npm prune --omit=dev --ignore-scripts&quot;
+</code></pre>
+<p>With Node 22 installed you can run the three commands in the module's folder directly. Keep <code>--ignore-scripts</code>: the database library (<code>better-sqlite3</code>) ships its binaries for Linux (glibc and musl), macOS and Windows, and without the flag npm tries to compile it, which fails in the image because it has no Python and no compiler. Run it again whenever you update the module.</p>
+<p><strong>3. Mount the folder</strong> into the Wegaria container, read-only. The data directory stays the only place Wegaria and its modules write to:</p>
+<pre><code class="language-yaml">services:
+  wegaria:
+    volumes:
+      - ./config:/config:ro
+      - ./modules:/modules:ro     # one folder per module, each built as in step 2
+      - wegaria-data:/data
+</code></pre>
+<p><strong>4. List it</strong> in <code>wegaria.yaml</code>, with the path <em>inside the container</em>, and restart Wegaria (<code>docker compose up -d</code>). <code>modules:</code> is read at start only.</p>
+<pre><code class="language-yaml">modules:
+  - id: kantine                          # the address: /m/kantine/ (lower-case letters, digits, dashes)
+    title: Kantine                       # name in the Schnellauswahl and in the head of its pages
+    use: /modules/menuplan/dist/module.js   # the module's built JavaScript, see below
+    access: { groups: [staff] }          # who may open it (like on tiles); everybody else gets 404. Default: everybody who is signed in
+    settings:                            # handed to the module, which checks it and says what is wrong
+      kitchenGroup: kitchen
+      retentionDays: 90
+</code></pre>
+<p><strong>5. Check the log</strong>: for each module Wegaria writes a line such as <code>module kantine: Kantine at /m/kantine/</code>. Then open the Schnellauswahl; the module's <code>title</code> is in it for everybody the module's <code>access</code> allows.</p>
+<p>Without Docker the same holds: build the module in its folder and give <code>use:</code> the path to its <code>dist/module.js</code>.</p>
+<h3 id="the-fields">The fields</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>Lower-case letters, digits and dashes; the module is at <code>/m/&lt;id&gt;/</code>. Each id once.</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>Name in the Schnellauswahl and in the head of the module's pages.</td>
+</tr>
+<tr>
+<td><code>use</code></td>
+<td>The path to the module's <strong>built JavaScript</strong>: absolute (<code>/modules/menuplan/dist/module.js</code>), or relative to <code>wegaria.yaml</code> and starting with <code>./</code> or <code>../</code>. A package name is refused. TypeScript source does not work: Wegaria's runner only knows Wegaria's own settings, so another project's <code>.tsx</code> fails with <code>React is not defined</code>.</td>
+</tr>
+<tr>
+<td><code>access</code></td>
+<td>Who may open the module, as on tiles (<code>groups</code>, <code>deny</code>, <code>public</code>). Everybody else gets 404, for reading and for posting, and does not see the module in the Schnellauswahl or on the start page. Default: everybody who is signed in.</td>
+</tr>
+<tr>
+<td><code>settings</code></td>
+<td>Handed to the module, which checks it and refuses what it does not know. What goes here is in the module's README. <code>${env:NAME}</code> works as everywhere.</td>
+</tr>
+</tbody>
+</table>
+<p>What a person may do <em>inside</em> the module (the kitchen's group in Menuplan, the planner's group in Schichtplan) is the module's own setting; <code>access</code> only decides who gets in at all.</p>
+<h2 id="what-people-see">What people see</h2>
+<p>A module appears in the <strong>Schnellauswahl</strong> on the start page and on the inner pages, under its <code>title</code>, and opens at <code>/m/&lt;id&gt;/</code> in Wegaria's own head: a breadcrumb back to the start page, the heading of the page, the user menu. Its own areas (such as &quot;Speiseplan&quot; and &quot;Küche&quot;) are tabs below the head. It follows the branding and the dark mode of Wegaria. A person who may not open it sees nothing of it.</p>
+<h2 id="updating-and-removing">Updating and removing</h2>
+<p><strong>Update</strong>: replace the folder's contents with the new version, build again as in step 2, restart Wegaria. A module keeps its data across updates and migrates its own database when it starts.</p>
+<p><strong>Remove</strong>: delete the entry from <code>modules:</code> and restart. The module's data stays in <code>/data/modules/&lt;id&gt;/</code>; it is <strong>personal data</strong>, so delete the folder yourself when you no longer need it (and think of your backups).</p>
+<h2 id="data-and-backup">Data and backup</h2>
+<p>Each module gets <code>&lt;data&gt;/modules/&lt;id&gt;/</code> (in the container <code>/data/modules/&lt;id&gt;/</code>) and keeps what it needs there; both existing modules use an SQLite database. It is part of the <code>/data</code> volume, which you back up anyway, see <a href="deployment.html">Deployment</a>. How long a module keeps personal data is its own rule (both delete after a retention period you set); read its documentation, and let backups expire no later than that.</p>
+<h2 id="when-a-module-does-not-start">When a module does not start</h2>
+<p>A module that cannot start <strong>stops Wegaria</strong> with a message that names it, so a missing canteen menu is never a silent one. The messages seen, and what they mean:</p>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Module &quot;kantine&quot; (/modules/menuplan/dist/module.js) could not be started: Cannot find package 'better-sqlite3' imported from …</code></td>
+<td>The module's <code>node_modules</code> is missing: it was not built, or only <code>dist/</code> was mounted. Mount the whole folder and build with step 2.</td>
+</tr>
+<tr>
+<td><code>… Cannot find module '/modules/menuplan/dist/modul.js' imported from …</code></td>
+<td>The path is wrong. It is the path inside the container, not on your host.</td>
+</tr>
+<tr>
+<td><code>… &quot;use&quot; must be the path to the module's built JavaScript, absolute or starting with ./ or ../ …</code></td>
+<td><code>use:</code> is a package name or something else that is not a path.</td>
+</tr>
+<tr>
+<td><code>… invalid settings: retentionDays: Too small: …; (root): Unrecognized key: &quot;kitchenGrup&quot;</code></td>
+<td>The module checked its <code>settings:</code> and names each fault, including a typo in a key.</td>
+</tr>
+<tr>
+<td><code>npm error … node-gyp rebuild … Could not find any Python installation</code> (while building)</td>
+<td><code>npm ci</code> was run without <code>--ignore-scripts</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>If the log shows the module line but a person gets 404 at <code>/m/&lt;id&gt;/</code>, they are not in the module's <code>access</code> groups, or they are not signed in.</p>
+<h2 id="writing-a-module">Writing a module</h2>
+<p>A module's file exports, as <code>default</code>, an object with a <code>create(context)</code> function that returns its routes and, optionally, a <code>stop()</code>:</p>
+<pre><code class="language-ts">import { Hono } from &quot;hono&quot;;
+
+// Wegaria is not an installable package, so a module declares the few members of the context it uses itself.
+// The whole interface is in src/modules/types.ts of Wegaria.
+interface Context {
+  id: string;
+  page(c: unknown, page: { heading: string; html: string }): Response | Promise&lt;Response&gt;;
+}
+
+export default {
+  create(ctx: Context) {
+    const app = new Hono();
+    app.get(&quot;/&quot;, (c) =&gt;
+      ctx.page(c, { heading: &quot;Hello&quot;, html: `&lt;div class=&quot;card pad&quot;&gt;&lt;p&gt;Hello from ${ctx.id}&lt;/p&gt;&lt;/div&gt;` }),
+    );
+    return { app, stop() { /* close databases, end timers */ } };
+  },
+};
+</code></pre>
+<p>What <code>ctx</code> gives a module:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>base</code></td>
+<td><code>/m/&lt;id&gt;</code>. Put it in front of every address the module writes: links, form actions, redirects.</td>
+</tr>
+<tr>
+<td><code>settings</code></td>
+<td>The <code>settings:</code> from <code>wegaria.yaml</code>, unchecked. Check them and throw with a clear message.</td>
+</tr>
+<tr>
+<td><code>dataDir</code></td>
+<td>A directory that belongs to this module alone.</td>
+</tr>
+<tr>
+<td><code>page(c, { heading, tabs, html })</code></td>
+<td>The page in Wegaria's head: breadcrumb and heading, the Schnellauswahl, the user menu and the footer. <code>tabs</code> are the module's own areas; <code>html</code> is the content, which the module escapes itself.</td>
+</tr>
+<tr>
+<td><code>log(message)</code></td>
+<td>Writes a line prefixed with the module's id.</td>
+</tr>
+</tbody>
+</table>
+<p>In a handler, <code>c.get(&quot;principal&quot;)</code> is the signed-in person (<code>id</code>, <code>name</code>, <code>email</code>, <code>groups</code>). The routes of a module see only people Wegaria has already let in.</p>
+<p>The content may use Wegaria's own classes: <code>card pad</code>, <code>section-title</code>, <code>btn</code> (<code>primary</code>, <code>sm</code>), <code>field</code> with <code>input</code>, <code>choices</code> and <code>choice</code> for options a person picks, <code>chip</code> (<code>ok</code>, <code>warn</code>, <code>bad</code>, <code>plain</code>), <code>strip</code> (<code>tone-ok</code>, <code>tone-warn</code>, <code>tone-info</code>, <code>tone-bad</code>) for messages, <code>table-wrap</code> around a table, <code>muted</code>, <code>sr-only</code> and <code>noprint</code> (hidden when printed). They follow Wegaria's colours, branding and dark mode without the module doing anything.</p>
+<p>The interface is small on purpose and has had two users so far. Search hits, widgets on the start page and notices from a module are not part of it yet.</p>
+</article><nav class="pager" aria-label="Pages"><a rel="prev" href="applications.html">← Applications</a><a rel="next" href="status.html">Status and notices →</a></nav></main><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#installing-a-module">Installing a module</a></li><li><a href="#what-people-see">What people see</a></li><li><a href="#updating-and-removing">Updating and removing</a></li><li><a href="#data-and-backup">Data and backup</a></li><li><a href="#when-a-module-does-not-start">When a module does not start</a></li><li><a href="#writing-a-module">Writing a module</a></li></ul></nav></div><footer class="foot"><div class="wrap"><span>Wegaria is open source under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0 licence</a>.</span></div></footer></body></html>

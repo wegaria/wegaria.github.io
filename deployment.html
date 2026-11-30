@@ -4,7 +4,7 @@
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/style.css"></head>
 <body><header class="top"><div class="wrap">
 <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="28" height="28"><span>Wegaria</span></a>
-<nav aria-label="Main"><a href="getting-started.html" aria-current="page">Guide</a></nav></div></header><div class="wrap doc"><aside class="side"><nav aria-label="Guide"><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="appearance.html">Appearance</a></li><li><a href="applications.html">Applications</a></li><li><a href="status.html">Status and notices</a></li><li><a href="news.html">News</a></li><li><a href="service.html">Service area</a></li><li><a href="authentication.html">Authentication and access</a></li><li><a href="feedback.html">Feedback widget</a></li><li><a href="deployment.html" aria-current="page">Deployment</a></li><li><a href="architecture.html">Architecture</a></li></ul></nav></aside>
+<nav aria-label="Main"><a href="getting-started.html" aria-current="page">Guide</a></nav></div></header><div class="wrap doc"><aside class="side"><nav aria-label="Guide"><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="appearance.html">Appearance</a></li><li><a href="applications.html">Applications</a></li><li><a href="modules.html">Modules</a></li><li><a href="status.html">Status and notices</a></li><li><a href="news.html">News</a></li><li><a href="service.html">Service area</a></li><li><a href="authentication.html">Authentication and access</a></li><li><a href="feedback.html">Feedback widget</a></li><li><a href="deployment.html" aria-current="page">Deployment</a></li><li><a href="architecture.html">Architecture</a></li></ul></nav></aside>
 <main><article><h1 id="deployment">Deployment</h1>
 <h2 id="image">Image</h2>
 <pre><code class="language-sh">docker build -t wegaria:local .
@@ -71,6 +71,14 @@ auth:
   clientSecret: ${env:OIDC_CLIENT_SECRET}
 </code></pre>
 <p>In the Compose file, only remove <code>middlewares</code> (the line with <code>wegaria-strip-identity,authelia@docker</code>). Redirect URI at the IdP: <code>https://wegaria.example.com/auth/callback</code>. Details: <a href="authentication.html#oidc-details">Authentication</a>.</p>
+<h2 id="modules-optional">Modules (optional)</h2>
+<p>Applications that run inside Wegaria, such as the canteen menu or the shift planner, are mounted into the container as folders and listed in <code>wegaria.yaml</code>. Add one line to the volumes of the <code>wegaria</code> service and keep the modules' data in the same <code>/data</code> volume as before:</p>
+<pre><code class="language-yaml">    volumes:
+      - ./config:/config:ro
+      - ./modules:/modules:ro     # one built folder per module
+      - wegaria-data:/data
+</code></pre>
+<p>How to get and build a module, what goes into <code>wegaria.yaml</code> and what to do when one does not start is in <a href="modules.html">Modules</a>. A module runs in Wegaria's process without a sandbox, and its data under <code>/data/modules/</code> is part of the backup.</p>
 <h2 id="applications-from-docker-labels-optional">Applications from Docker labels (optional)</h2>
 <p><code>docker:</code> in <code>wegaria.yaml</code> lets Wegaria read tiles from container labels (structure and labels: <a href="applications.html#applications-from-docker-labels">Applications</a>). To use it, enable the commented-out service <code>dockerproxy</code> in <code>deploy/compose.yaml</code> and set <code>endpoint: http://dockerproxy:2375</code>.</p>
 <ul>
@@ -94,4 +102,4 @@ auth:
 <li><strong>Git action:</strong> mount the target directory as a volume and list it in <code>targets</code>. The container writes as the user <code>node</code> (UID 1000), so the directory must be writable for that UID. <code>push</code> needs credentials in the container (for example a deploy key); this is deliberately not preconfigured.</li>
 <li><strong>Private CA for internal backends or SMTP:</strong> set <code>NODE_EXTRA_CA_CERTS=/config/ca.pem</code>.</li>
 </ul>
-</article><nav class="pager" aria-label="Pages"><a rel="prev" href="feedback.html">← Feedback widget</a><a rel="next" href="architecture.html">Architecture →</a></nav></main><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#image">Image</a></li><li><a href="#compose-example-traefik-and-authelia-forward-auth">Compose example: Traefik and Authelia (forward auth)</a></li><li><a href="#applications-from-docker-labels-optional">Applications from Docker labels (optional)</a></li><li><a href="#operations">Operations</a></li></ul></nav></div><footer class="foot"><div class="wrap"><span>Wegaria is open source under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0 licence</a>.</span></div></footer></body></html>
+</article><nav class="pager" aria-label="Pages"><a rel="prev" href="feedback.html">← Feedback widget</a><a rel="next" href="architecture.html">Architecture →</a></nav></main><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#image">Image</a></li><li><a href="#compose-example-traefik-and-authelia-forward-auth">Compose example: Traefik and Authelia (forward auth)</a></li><li><a href="#modules-optional">Modules (optional)</a></li><li><a href="#applications-from-docker-labels-optional">Applications from Docker labels (optional)</a></li><li><a href="#operations">Operations</a></li></ul></nav></div><footer class="foot"><div class="wrap"><span>Wegaria is open source under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0 licence</a>.</span></div></footer></body></html>

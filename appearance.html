@@ -4,7 +4,7 @@
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/style.css"></head>
 <body><header class="top"><div class="wrap">
 <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="28" height="28"><span>Wegaria</span></a>
-<nav aria-label="Main"><a href="getting-started.html" aria-current="page">Guide</a></nav></div></header><div class="wrap doc"><aside class="side"><nav aria-label="Guide"><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="appearance.html" aria-current="page">Appearance</a></li><li><a href="applications.html">Applications</a></li><li><a href="status.html">Status and notices</a></li><li><a href="news.html">News</a></li><li><a href="service.html">Service area</a></li><li><a href="authentication.html">Authentication and access</a></li><li><a href="feedback.html">Feedback widget</a></li><li><a href="deployment.html">Deployment</a></li><li><a href="architecture.html">Architecture</a></li></ul></nav></aside>
+<nav aria-label="Main"><a href="getting-started.html" aria-current="page">Guide</a></nav></div></header><div class="wrap doc"><aside class="side"><nav aria-label="Guide"><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="appearance.html" aria-current="page">Appearance</a></li><li><a href="applications.html">Applications</a></li><li><a href="modules.html">Modules</a></li><li><a href="status.html">Status and notices</a></li><li><a href="news.html">News</a></li><li><a href="service.html">Service area</a></li><li><a href="authentication.html">Authentication and access</a></li><li><a href="feedback.html">Feedback widget</a></li><li><a href="deployment.html">Deployment</a></li><li><a href="architecture.html">Architecture</a></li></ul></nav></aside>
 <main><article><h1 id="appearance">Appearance</h1>
 <p>The whole look is driven by CSS variables (colours, spacing, radius, font; see <code>:root</code> in <code>src/views/styles.ts</code>). Colour means state (green, yellow, red, purple); the brand gets a single, calm accent.</p>
 <p>The interface is currently German only. Labels in this guide are given as they appear in the UI, with an English gloss on first use.</p>
@@ -16,6 +16,7 @@ branding:
   accent: &quot;#2457c5&quot;       # links, current page, primary buttons
   accentDark: &quot;#7f9fe6&quot;   # optional; otherwise accent is lightened in dark mode only as far as readability (AA) needs
   radius: default         # sharp | default | round
+  width: default          # default | wide | adaptive: how wide the page content may get
   font: &quot;Inter, system-ui, sans-serif&quot;
   customCss: true         # loads config/assets/custom.css last; it may override any variable
   surveyTheme: mytheme.json   # optional SurveyJS theme, see &quot;Appearance of forms&quot; in the service area page
@@ -50,6 +51,11 @@ branding:
 <td>Corner rounding: <code>sharp</code>, <code>default</code>, <code>round</code>.</td>
 </tr>
 <tr>
+<td><code>width</code></td>
+<td><code>default</code></td>
+<td>Width of the page content: <code>default</code> (1120 px), <code>wide</code> (1440 px) or <code>adaptive</code>, which follows the window: 90% of its width, but not less than 1120 and not more than 1600 px. On wide screens the start page then fits more tiles next to each other and next to the side column (three at a window width of 1440 px, four from about 1800 px).</td>
+</tr>
+<tr>
 <td><code>font</code></td>
 <td>none</td>
 <td>A CSS font-family list (letters, digits, spaces, commas, quotes, dots, dashes only; max. 200 characters).</td>
@@ -66,7 +72,7 @@ branding:
 </tr>
 </tbody>
 </table>
-<p><code>custom.css</code> can, for example, set <code>:root{ --bg:#fff; --container:1280px }</code>, or change the greys in dark mode with <code>@media (prefers-color-scheme:dark)</code>.</p>
+<p><code>custom.css</code> can, for example, set <code>:root{ --bg:#fff }</code>, or a page width of its own with <code>--container:1280px</code> (<code>width</code> sets the same variable), or change the greys in dark mode with <code>@media (prefers-color-scheme:dark)</code>.</p>
 <p>The dark mode is a soft, neutral anthracite (<code>--bg:#2d2f33</code>). Alternatives are shown in <code>docs/ui/dark-palettes.html</code> in the repository.</p>
 <h2 id="start-page">Start page</h2>
 <p>The start page puts work first. At the top is the greeting (&quot;Guten Morgen&quot; until 10:59, &quot;Guten Tag&quot; until 17:59, &quot;Guten Abend&quot; until 21:59, then &quot;Gute Nacht&quot;, in the zone <code>timezone</code>, kept current by the clock), date and clock. Below it is <strong>&quot;Meine Anwendungen&quot;</strong> (my applications: personal favourites, marked with a star on each tile; every application appears only once, the rest is listed under &quot;Weitere Anwendungen&quot;, more applications) and a side column that you compose yourself (<code>side</code>: the areas with the overall status in words, news, key figures).</p>
@@ -188,7 +194,8 @@ branding:
 <p><code>searchOnly: true</code> on a tile (Docker label: <code>wegaria.searchOnly</code>) is the variant for administrators: never on the start page, not even hideable, but found by the search. Use it for rarely needed applications.</p>
 <h3 id="favourites">Favourites</h3>
 <p>Favourites are stored per user in the database (only the tile id, at most 24) and work without JavaScript. Wegaria deliberately does not record what anyone opens.</p>
-<p>Until a user sets favourites, <code>home.defaults</code> applies by group. The first star the user sets takes over the defaults as the user's own favourites.</p>
+<p>Until a user sets favourites, <code>home.defaults</code> applies by group. The first star the user sets takes over the defaults as the user's own favourites. From then on the list belongs to the user: when the last star is removed the list stays empty and the suggestions do not come back.</p>
+<p>With JavaScript, a star (and the eye of the customise mode) is sent in the background and only the page content is replaced, so the page stays where it is and the keyboard focus returns to the same application. Without JavaScript, or if anything goes wrong, the plain form is sent and the server redirects to the application.</p>
 <h3 id="own-applications-eigene-anwendungen">Own applications (&quot;Eigene Anwendungen&quot;)</h3>
 <p>Signed-in users can add their own links in customise mode (title, address and, if <code>icons.dir</code> is configured, optionally an icon name such as <code>grafana</code>). They appear in a narrow area &quot;Eigene Anwendungen&quot; (own applications) below &quot;Meine Anwendungen&quot; (icon and title only, no status). They are private: only the owner sees and finds them. At most 50 per user.</p>
 <p>Only http(s) addresses without credentials are allowed. Foreign image URLs as icons are deliberately not supported. Switch the feature off with <code>home.userLinks: false</code>. There is no editing: remove the link and create it again.</p>
